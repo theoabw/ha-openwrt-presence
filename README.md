@@ -44,7 +44,7 @@ cloud service, companion phone app, or additional BLE hardware.
   never a fabricated departure.
 - **Source-specific:** multiple observers can report the same client without
   silently merging their evidence.
-- **Recorder-conscious:** new trackers are disabled until explicitly enabled.
+- **Configurable:** newly discovered source trackers are enabled by default and can be disabled through the integration options.
 
 ### How it compares
 
@@ -76,9 +76,10 @@ flowchart LR
 
 The router-side
 [`openwrt-presence-agent`](https://github.com/theoabw/openwrt-presence-agent)
-normalizes client state behind a bounded, read-only API. This integration maps
-that state literally and adds no departure delay, polling coordinator, or
-cross-observer presence policy.
+normalizes client state behind a bounded, read-only API. This integration preserves each observer's state literally in its
+source-specific tracker. Its additional Global Presence tracker combines those
+independent observations across configured observers without adding a departure
+delay or polling interval.
 
 ## What can you build with it?
 
@@ -102,7 +103,12 @@ commit; see the [compatibility table](docs/protocol-compatibility.md).
 - applies valid presence-changing events immediately without polling or
   integration-side debounce;
 - recovers stream integrity from a new authoritative snapshot;
-- creates stable, source-specific client trackers that are disabled by default;
+- creates stable, source-specific client trackers, enabled by default unless changed in the integration options;
+- creates one **Global Presence** tracker per MAC address across all configured
+  OpenWrt observer entries, while retaining every source-specific tracker;
+- keeps a client globally present when any available observer reports it present,
+  reports `not_home` only when every configured observer is available and reports
+  absence, and avoids treating an unavailable observer as evidence of departure;
   and
 - supports reauthentication, reconfiguration, options, and clean unload.
 
@@ -137,15 +143,41 @@ Do not put a scheme, path, or credentials in the host field.
 ## Enable the devices you want to track
 
 Every client found in the authoritative observer snapshot receives a stable
-entity-registry entry, but new trackers are disabled by default:
+entity-registry entry. Newly discovered source trackers are enabled by default;
+use the integration option **Enable newly observed trackers by default** to
+change that default for future discoveries:
 
 1. Open **Settings → Devices & services → Entities**.
 2. Filter by the **OpenWrt Presence** integration.
 3. Select the client trackers you want and enable them.
 
-Home Assistant identifies these entities by both the stable observer ID and
+Home Assistant identifies source entities by both the stable observer ID and
 client ID. Two observers reporting the same MAC address therefore retain
 separate source tracker entities.
+
+### Global Presence across multiple routers
+
+When two or more OpenWrt Presence entries are configured, the integration also
+creates one **Global Presence** tracker for each discovered MAC address. This
+is an additional entity in the same integration; it does not replace, merge, or
+remove the individual router trackers.
+
+- Each router's source tracker continues to report only that router's
+  observation.
+- The Global Presence tracker reports `home` if any available configured
+  observer reports the client as present.
+- It reports `not_home` only when every configured observer is loaded,
+  available, and reports the client as absent.
+- It reports `unknown` when no observer reports presence and an available
+  observer explicitly reports an unknown state.
+- It reports `unavailable` when no observer reports presence and at least one
+  configured observer is unavailable or not loaded. This prevents a disconnected
+  router from creating a false departure.
+
+The Global Presence entity is enabled by default. Source-specific trackers keep
+their existing enablement choices. Global entities use the same MAC-address
+device in Home Assistant and remain a single entity when the observer that
+initially created them is unloaded while another configured observer remains.
 
 Home Assistant 2026.7 supports associating a connection tracker with a zone in
 the entity's settings. The default associated zone is Home.
@@ -199,10 +231,12 @@ State is intentionally literal and immediate:
 | `unknown` | `unknown` |
 | Observer connection or stream integrity lost | `unavailable` |
 
-There is no departure delay, polling interval, integration debounce, or
-multi-observer aggregation. A valid presence-changing WebSocket event updates
-the affected entity directly. Use a Home Assistant automation trigger with
-`for:` if a particular action needs confirmation time.
+Source-specific trackers map each observer's state literally and immediately.
+Global Presence applies the multi-observer rules described above. Neither path
+adds a departure delay, polling interval, or integration debounce. A valid
+presence-changing WebSocket event updates the affected entity directly. Use a
+Home Assistant automation trigger with `for:` if a particular action needs
+confirmation time.
 
 After a reconnect, sequence gap, epoch change, malformed state event, or unknown
 state-changing event, trackers remain unavailable until the integration accepts
