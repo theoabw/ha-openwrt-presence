@@ -23,6 +23,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
 )
+from .global_presence import get_global_presence
 from .manager import ConnectionManager
 from .models import ProtocolError, UnsupportedObserverError
 from .runtime import OpenWrtPresenceRuntimeData
@@ -100,6 +101,8 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: OpenWrtPresenceConfigEntry
 ) -> bool:
     """Unload one observer and all of its tasks."""
-    await entry.runtime_data.manager.async_stop()
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        get_global_presence(hass).unregister(entry.entry_id)
+        await entry.runtime_data.manager.async_stop()
     return unloaded
