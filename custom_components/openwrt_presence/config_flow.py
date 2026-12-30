@@ -275,7 +275,7 @@ class OpenWrtPresenceOptionsFlow(config_entries.OptionsFlow):
                     vol.Required(
                         CONF_ENABLE_NEW_TRACKERS,
                         default=self.config_entry.options.get(
-                            CONF_ENABLE_NEW_TRACKERS, False
+                            CONF_ENABLE_NEW_TRACKERS, True
                         ),
                     ): BooleanSelector()
                 }
